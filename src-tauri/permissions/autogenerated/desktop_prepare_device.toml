@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-prepare-device"
+description = "Enables the desktop_prepare_device command without any pre-configured scope."
+commands.allow = ["desktop_prepare_device"]
+
+[[permission]]
+identifier = "deny-desktop-prepare-device"
+description = "Denies the desktop_prepare_device command without any pre-configured scope."
+commands.deny = ["desktop_prepare_device"]

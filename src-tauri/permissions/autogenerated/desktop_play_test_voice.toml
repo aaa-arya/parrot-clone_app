@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-play-test-voice"
+description = "Enables the desktop_play_test_voice command without any pre-configured scope."
+commands.allow = ["desktop_play_test_voice"]
+
+[[permission]]
+identifier = "deny-desktop-play-test-voice"
+description = "Denies the desktop_play_test_voice command without any pre-configured scope."
+commands.deny = ["desktop_play_test_voice"]

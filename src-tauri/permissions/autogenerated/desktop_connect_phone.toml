@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-connect-phone"
+description = "Enables the desktop_connect_phone command without any pre-configured scope."
+commands.allow = ["desktop_connect_phone"]
+
+[[permission]]
+identifier = "deny-desktop-connect-phone"
+description = "Denies the desktop_connect_phone command without any pre-configured scope."
+commands.deny = ["desktop_connect_phone"]

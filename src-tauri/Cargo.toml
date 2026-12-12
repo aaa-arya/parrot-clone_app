@@ -1,0 +1,52 @@
+[package]
+name = "parrot-app-clone"
+version = "0.1.0"
+edition = "2021"
+description = "Windows desktop app that lets a voice agent take your phone's calls from this computer"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+parrot-core = { path = "../crates/parrot-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+base64 = "0.22"
+futures-util = "0.3"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["time", "rt-multi-thread", "net", "io-util", "sync"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std"] }
+webpki-roots = "1.0"
+
+[target.'cfg(windows)'.dependencies]
+windows-collections = "0.2"
+windows = { version = "0.61", features = [
+    "ApplicationModel_Calls",
+    "Devices_Enumeration",
+    "Foundation",
+    "Foundation_Collections",
+    "Management_Deployment",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

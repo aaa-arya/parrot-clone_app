@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-refresh-devices"
+description = "Enables the desktop_refresh_devices command without any pre-configured scope."
+commands.allow = ["desktop_refresh_devices"]
+
+[[permission]]
+identifier = "deny-desktop-refresh-devices"
+description = "Denies the desktop_refresh_devices command without any pre-configured scope."
+commands.deny = ["desktop_refresh_devices"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-set-auto-answer"
+description = "Enables the desktop_set_auto_answer command without any pre-configured scope."
+commands.allow = ["desktop_set_auto_answer"]
+
+[[permission]]
+identifier = "deny-desktop-set-auto-answer"
+description = "Denies the desktop_set_auto_answer command without any pre-configured scope."
+commands.deny = ["desktop_set_auto_answer"]

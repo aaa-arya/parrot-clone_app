@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["crates/parrot-core"]
+# src-tauri is built with `cargo tauri build` on Windows; it is excluded here so
+# `cargo test` works on any OS without WebView/GTK system libraries.
+exclude = ["src-tauri"]

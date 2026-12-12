@@ -1,0 +1,16 @@
+[package]
+name = "parrot-core"
+version = "0.1.0"
+edition = "2021"
+description = "Platform-independent logic for the Parrot App clone: PKCE sign-in, API client, updates, phone state, controller"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+url = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

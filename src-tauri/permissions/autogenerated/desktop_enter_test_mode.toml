@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-enter-test-mode"
+description = "Enables the desktop_enter_test_mode command without any pre-configured scope."
+commands.allow = ["desktop_enter_test_mode"]
+
+[[permission]]
+identifier = "deny-desktop-enter-test-mode"
+description = "Denies the desktop_enter_test_mode command without any pre-configured scope."
+commands.deny = ["desktop_enter_test_mode"]

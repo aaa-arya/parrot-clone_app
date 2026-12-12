@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-forget-phone"
+description = "Enables the desktop_forget_phone command without any pre-configured scope."
+commands.allow = ["desktop_forget_phone"]
+
+[[permission]]
+identifier = "deny-desktop-forget-phone"
+description = "Denies the desktop_forget_phone command without any pre-configured scope."
+commands.deny = ["desktop_forget_phone"]

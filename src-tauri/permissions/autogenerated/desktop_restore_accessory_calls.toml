@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-restore-accessory-calls"
+description = "Enables the desktop_restore_accessory_calls command without any pre-configured scope."
+commands.allow = ["desktop_restore_accessory_calls"]
+
+[[permission]]
+identifier = "deny-desktop-restore-accessory-calls"
+description = "Denies the desktop_restore_accessory_calls command without any pre-configured scope."
+commands.deny = ["desktop_restore_accessory_calls"]

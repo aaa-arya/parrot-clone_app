@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-list-songs"
+description = "Enables the desktop_list_songs command without any pre-configured scope."
+commands.allow = ["desktop_list_songs"]
+
+[[permission]]
+identifier = "deny-desktop-list-songs"
+description = "Denies the desktop_list_songs command without any pre-configured scope."
+commands.deny = ["desktop_list_songs"]

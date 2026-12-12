@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-stop-accessory-calls"
+description = "Enables the desktop_stop_accessory_calls command without any pre-configured scope."
+commands.allow = ["desktop_stop_accessory_calls"]
+
+[[permission]]
+identifier = "deny-desktop-stop-accessory-calls"
+description = "Denies the desktop_stop_accessory_calls command without any pre-configured scope."
+commands.deny = ["desktop_stop_accessory_calls"]
