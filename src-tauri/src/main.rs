@@ -27,7 +27,6 @@ use windows::Win32::System::Threading::CreateMutexW;
 
 const DEFAULT_BASE_URL: &str = "https://parrotvoice.app";
 const DEFAULT_FIREBASE_API_KEY: &str = "AIzaSyBJtBMORVr7h8q-YJg6Mbj8l6MCD4qewLk";
-const DEFAULT_GEMINI_API_KEY: &str = "AQ.Ab8RN6LNwxt4YoraaFv2-bo5gY6ROuT5DOhyMk082tBBz4dpUg";
 
 struct AppState {
     ctl: Arc<Controller>,
@@ -306,6 +305,140 @@ fn desktop_set_active_assistant(
     Ok(())
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AiProviderStored {
+    id: String,
+    kind: String,
+    name: String,
+    base_url: String,
+    model: String,
+    api_key: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AiProviderView {
+    id: String,
+    kind: String,
+    name: String,
+    base_url: String,
+    model: String,
+    has_key: bool,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AiProviderInput {
+    id: Option<String>,
+    kind: String,
+    name: String,
+    base_url: String,
+    model: String,
+    api_key: String,
+}
+
+fn providers_file_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path()
+        .app_local_data_dir()
+        .ok()
+        .map(|d| d.join("providers.json"))
+}
+
+fn load_providers_stored(app: &AppHandle) -> Vec<AiProviderStored> {
+    let Some(path) = providers_file_path(app) else {
+        return Vec::new();
+    };
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_providers_stored(app: &AppHandle, list: &[AiProviderStored]) -> Result<(), String> {
+    let path = providers_file_path(app).ok_or("Local app data directory unavailable.")?;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let json = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
+    std::fs::write(path, json).map_err(|e| format!("Could not save providers: {e}"))
+}
+
+fn to_provider_views(list: Vec<AiProviderStored>) -> Vec<AiProviderView> {
+    list.into_iter()
+        .map(|p| AiProviderView {
+            id: p.id,
+            kind: p.kind,
+            name: p.name,
+            base_url: p.base_url,
+            model: p.model,
+            has_key: !p.api_key.trim().is_empty(),
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn desktop_list_providers(app: AppHandle) -> Vec<AiProviderView> {
+    to_provider_views(load_providers_stored(&app))
+}
+
+#[tauri::command]
+fn desktop_save_provider(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    provider: AiProviderInput,
+) -> Result<Vec<AiProviderView>, String> {
+    let name = provider.name.trim().to_string();
+    let kind = provider.kind.trim().to_string();
+    if name.is_empty() {
+        return Err("Provider name is required.".into());
+    }
+    if provider.api_key.trim().is_empty() {
+        return Err("API key is required.".into());
+    }
+    let api_key = provider.api_key.trim().to_string();
+    let mut list = load_providers_stored(&app);
+    let id = provider
+        .id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            format!("prov-{ms}")
+        });
+    let entry = AiProviderStored {
+        id: id.clone(),
+        kind: kind.clone(),
+        name,
+        base_url: provider.base_url.trim().to_string(),
+        model: provider.model.trim().to_string(),
+        api_key: api_key.clone(),
+    };
+    if let Some(existing) = list.iter_mut().find(|p| p.id == id) {
+        *existing = entry;
+    } else {
+        list.push(entry);
+    }
+    save_providers_stored(&app, &list)?;
+    if kind.eq_ignore_ascii_case("gemini") {
+        let _ = credentials::save_gemini_api_key(&api_key);
+        if let Ok(mut g) = state.gemini_api_key.lock() {
+            *g = api_key;
+        }
+    }
+    Ok(to_provider_views(list))
+}
+
+#[tauri::command]
+fn desktop_delete_provider(app: AppHandle, id: String) -> Result<Vec<AiProviderView>, String> {
+    let mut list = load_providers_stored(&app);
+    list.retain(|p| p.id != id);
+    save_providers_stored(&app, &list)?;
+    Ok(to_provider_views(list))
+}
+
 #[tauri::command]
 fn desktop_has_gemini_api_key(state: State<'_, AppState>) -> bool {
     state
@@ -425,8 +558,46 @@ async fn desktop_list_call_history(
     firestore::list_docs("call_history", tok.as_deref()).await
 }
 
+fn sanitize_recording_id(id: &str) -> Result<String, String> {
+    if id.is_empty()
+        || id.len() > 80
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid recording id.".into());
+    }
+    Ok(id.to_string())
+}
+
 #[tauri::command]
-async fn desktop_delete_call_history(state: State<'_, AppState>, id: String) -> Result<(), String> {
+fn desktop_get_recording_data(app: AppHandle, id: String) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+    let clean = sanitize_recording_id(&id)?;
+    let path = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("recordings")
+        .join(format!("{clean}.wav"));
+    let bytes = std::fs::read(&path).map_err(|_| "Local recording file not found.".to_string())?;
+    Ok(format!("data:audio/wav;base64,{}", B64.encode(bytes)))
+}
+
+#[tauri::command]
+async fn desktop_delete_call_history(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    recording_id: Option<String>,
+) -> Result<(), String> {
+    if let Some(rec_id) = recording_id {
+        if let Ok(clean) = sanitize_recording_id(&rec_id) {
+            if let Ok(dir) = app.path().app_local_data_dir() {
+                let _ = std::fs::remove_file(dir.join("recordings").join(format!("{clean}.wav")));
+            }
+        }
+    }
     let tok = state.ctl.firebase_id_token();
     firestore::delete_doc("call_history", &id, tok.as_deref()).await
 }
@@ -564,7 +735,7 @@ fn main() {
     let gemini_key = credentials::load_gemini_api_key()
         .ok()
         .flatten()
-        .unwrap_or_else(|| DEFAULT_GEMINI_API_KEY.to_string());
+        .unwrap_or_default();
     let ctl = Arc::new(
         Controller::new(&base, env!("CARGO_PKG_VERSION"), make_backend())
             .expect("invalid PARROT_BASE_URL")
@@ -702,15 +873,18 @@ fn main() {
             desktop_connect_phone,
             desktop_delete_assistant,
             desktop_delete_call_history,
+            desktop_delete_provider,
             desktop_disconnect_phone,
             desktop_enter_test_mode,
             desktop_firebase_login,
             desktop_forget_phone,
+            desktop_get_recording_data,
             desktop_has_gemini_api_key,
             desktop_install_update,
             desktop_invitation_login,
             desktop_list_assistants,
             desktop_list_call_history,
+            desktop_list_providers,
             desktop_login,
             desktop_logout,
             desktop_media_url,
@@ -724,6 +898,7 @@ fn main() {
             desktop_retry_bridge,
             desktop_save_assistant,
             desktop_save_call_history,
+            desktop_save_provider,
             desktop_set_active_assistant,
             desktop_set_auto_answer,
             desktop_set_gemini_api_key,

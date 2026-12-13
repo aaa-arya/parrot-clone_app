@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-list-providers"
+description = "Enables the desktop_list_providers command without any pre-configured scope."
+commands.allow = ["desktop_list_providers"]
+
+[[permission]]
+identifier = "deny-desktop-list-providers"
+description = "Denies the desktop_list_providers command without any pre-configured scope."
+commands.deny = ["desktop_list_providers"]

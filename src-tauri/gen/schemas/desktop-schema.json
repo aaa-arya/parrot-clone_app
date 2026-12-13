@@ -387,6 +387,12 @@
           "markdownDescription": "Enables the desktop_delete_call_history command without any pre-configured scope."
         },
         {
+          "description": "Enables the desktop_delete_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-delete-provider",
+          "markdownDescription": "Enables the desktop_delete_provider command without any pre-configured scope."
+        },
+        {
           "description": "Enables the desktop_disconnect_phone command without any pre-configured scope.",
           "type": "string",
           "const": "allow-desktop-disconnect-phone",
@@ -409,6 +415,12 @@
           "type": "string",
           "const": "allow-desktop-forget-phone",
           "markdownDescription": "Enables the desktop_forget_phone command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_get_recording_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-get-recording-data",
+          "markdownDescription": "Enables the desktop_get_recording_data command without any pre-configured scope."
         },
         {
           "description": "Enables the desktop_has_gemini_api_key command without any pre-configured scope.",
@@ -439,6 +451,12 @@
           "type": "string",
           "const": "allow-desktop-list-call-history",
           "markdownDescription": "Enables the desktop_list_call_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_list_providers command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-list-providers",
+          "markdownDescription": "Enables the desktop_list_providers command without any pre-configured scope."
         },
         {
           "description": "Enables the desktop_list_songs command without any pre-configured scope.",
@@ -529,6 +547,12 @@
           "type": "string",
           "const": "allow-desktop-save-call-history",
           "markdownDescription": "Enables the desktop_save_call_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_save_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-save-provider",
+          "markdownDescription": "Enables the desktop_save_provider command without any pre-configured scope."
         },
         {
           "description": "Enables the desktop_select_song command without any pre-configured scope.",
@@ -645,6 +669,12 @@
           "markdownDescription": "Denies the desktop_delete_call_history command without any pre-configured scope."
         },
         {
+          "description": "Denies the desktop_delete_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-delete-provider",
+          "markdownDescription": "Denies the desktop_delete_provider command without any pre-configured scope."
+        },
+        {
           "description": "Denies the desktop_disconnect_phone command without any pre-configured scope.",
           "type": "string",
           "const": "deny-desktop-disconnect-phone",
@@ -667,6 +697,12 @@
           "type": "string",
           "const": "deny-desktop-forget-phone",
           "markdownDescription": "Denies the desktop_forget_phone command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_get_recording_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-get-recording-data",
+          "markdownDescription": "Denies the desktop_get_recording_data command without any pre-configured scope."
         },
         {
           "description": "Denies the desktop_has_gemini_api_key command without any pre-configured scope.",
@@ -697,6 +733,12 @@
           "type": "string",
           "const": "deny-desktop-list-call-history",
           "markdownDescription": "Denies the desktop_list_call_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_list_providers command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-list-providers",
+          "markdownDescription": "Denies the desktop_list_providers command without any pre-configured scope."
         },
         {
           "description": "Denies the desktop_list_songs command without any pre-configured scope.",
@@ -787,6 +829,12 @@
           "type": "string",
           "const": "deny-desktop-save-call-history",
           "markdownDescription": "Denies the desktop_save_call_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_save_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-save-provider",
+          "markdownDescription": "Denies the desktop_save_provider command without any pre-configured scope."
         },
         {
           "description": "Denies the desktop_select_song command without any pre-configured scope.",

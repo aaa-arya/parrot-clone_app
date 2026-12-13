@@ -11,7 +11,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Mutex,
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_tungstenite::client_async;
@@ -33,6 +33,40 @@ pub struct GeminiTranscriptEvent {
 pub struct GeminiStatusEvent {
     pub active: bool,
     pub detail: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeminiRecordingEvent {
+    pub recording_id: String,
+    pub duration_secs: u64,
+}
+
+const RECORDING_RATE: u32 = 16_000;
+const MAX_RECORDING_SAMPLES: usize = 16_000 * 60 * 20; // cap at ~20 minutes (~38 MB)
+
+fn save_wav_pcm16_mono(path: &std::path::Path, sample_rate: u32, samples: &[i16]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let data_bytes = (samples.len() * 2) as u32;
+    let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes()); // PCM chunk size
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM format
+    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&(sample_rate * 2).to_le_bytes()); // byte rate
+    wav.extend_from_slice(&2u16.to_le_bytes()); // block align
+    wav.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_bytes.to_le_bytes());
+    for s in samples {
+        wav.extend_from_slice(&s.to_le_bytes());
+    }
+    std::fs::write(path, wav).map_err(|e| e.to_string())
 }
 
 pub struct GeminiSessionHandle {
@@ -302,6 +336,14 @@ async fn run_gemini_live(
         },
     );
 
+    let mut recording_samples = Vec::<i16>::new();
+    let recording_id = format!(
+        "rec-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
+    );
     let mut setup_complete = false;
     let mut pending_audio = VecDeque::<Vec<i16>>::new();
     let mut audio_flush = tokio::time::interval(std::time::Duration::from_millis(100));
@@ -321,6 +363,10 @@ async fn run_gemini_live(
                 }
             }
             Some(chunk) = rx_pcm.recv() => {
+                if recording_samples.len() < MAX_RECORDING_SAMPLES {
+                    let take = chunk.len().min(MAX_RECORDING_SAMPLES - recording_samples.len());
+                    recording_samples.extend_from_slice(&chunk[..take]);
+                }
                 if setup_complete && pending_audio.is_empty() {
                     send_pcm_chunk(&mut ws, &chunk).await?;
                 } else {
@@ -397,6 +443,17 @@ async fn run_gemini_live(
                             if let Some(b64) = part.get("inlineData").and_then(|d| d.get("data")).and_then(|s| s.as_str()) {
                                 if let Ok(bytes) = B64.decode(b64) {
                                     let pcm16: Vec<i16> = bytes.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+                                    // Downsample 24 kHz Gemini output to 16 kHz for local call recording.
+                                    if !pcm16.is_empty() && recording_samples.len() < MAX_RECORDING_SAMPLES {
+                                        let out_len = ((pcm16.len() as u64 * RECORDING_RATE as u64) / 24_000).max(1) as usize;
+                                        for i in 0..out_len {
+                                            if recording_samples.len() >= MAX_RECORDING_SAMPLES {
+                                                break;
+                                            }
+                                            let src_idx = ((i as u64 * 24_000) / RECORDING_RATE as u64) as usize;
+                                            recording_samples.push(pcm16[src_idx.min(pcm16.len() - 1)]);
+                                        }
+                                    }
                                     tx_out
                                         .send(pcm16)
                                         .map_err(|_| "Audio output thread exited".to_string())?;
@@ -409,6 +466,21 @@ async fn run_gemini_live(
         }
     }
     let _ = ws.close(None).await;
+    if recording_samples.len() > RECORDING_RATE as usize / 2 {
+        if let Ok(dir) = app.path().app_local_data_dir() {
+            let rec_path = dir.join("recordings").join(format!("{recording_id}.wav"));
+            let duration_secs = (recording_samples.len() as u64) / RECORDING_RATE as u64;
+            if save_wav_pcm16_mono(&rec_path, RECORDING_RATE, &recording_samples).is_ok() {
+                let _ = app.emit(
+                    "gemini-recording",
+                    GeminiRecordingEvent {
+                        recording_id,
+                        duration_secs,
+                    },
+                );
+            }
+        }
+    }
     Ok(())
 }
 

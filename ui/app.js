@@ -18,11 +18,19 @@ let inspectorJsonKind = null;
 let prevCallPhase = "idle";
 let activeCallStartMs = 0;
 let activeCallWasAnswered = false;
+let lastRecordingId = null;
+let loadedRecordingUrls = {};
 let geminiActive = false;
 let geminiStatusText = "Idle (connects automatically on incoming/dialing call)";
 let liveTranscript = [];
 let geminiApiKey = "";
 let geminiKeyConfigured = false;
+let aiProviders = [];
+let newProvKind = "OpenAI";
+let newProvName = "";
+let newProvBaseUrl = "https://api.openai.com/v1";
+let newProvModel = "gpt-realtime";
+let newProvApiKey = "";
 let activeAssistantId = "asst-1";
 let assistantSearch = "";
 let assistantFilter = "All";
@@ -51,6 +59,7 @@ let callHistory = [];
 
 function el(tag, props, ...kids) {
   const node = document.createElement(tag);
+  let deferredValue;
   for (const [k, v] of Object.entries(props || {})) {
     if (v === undefined || v === null || v === false) continue;
     if (k === "class") node.className = v;
@@ -58,6 +67,7 @@ function el(tag, props, ...kids) {
     else if (k === "onchange") node.addEventListener("change", v);
     else if (k === "oninput") node.addEventListener("input", v);
     else if (k === "onkeydown") node.addEventListener("keydown", v);
+    else if (k === "value" && tag === "select") deferredValue = v;
     else if (k in node) node[k] = v;
     else node.setAttribute(k, v);
   }
@@ -65,6 +75,7 @@ function el(tag, props, ...kids) {
     if (kid === null || kid === undefined || kid === false) continue;
     node.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
+  if (deferredValue !== undefined) node.value = deferredValue;
   return node;
 }
 
@@ -711,7 +722,20 @@ function historyPage(s) {
           "div",
           { class: "insp-sec" },
           el("span", { class: "insp-label" }, "Recording"),
-          el("p", { class: "muted" }, "Local test calls do not store cloud audio recordings.")
+          call.recordingId
+            ? loadedRecordingUrls[call.recordingId]
+              ? el("audio", { controls: true, style: "width:100%", src: loadedRecordingUrls[call.recordingId] })
+              : el("button", {
+                  onclick: async () => {
+                    try {
+                      loadedRecordingUrls[call.recordingId] = await invoke("desktop_get_recording_data", { id: call.recordingId });
+                      render();
+                    } catch (err) {
+                      toast(String(err));
+                    }
+                  },
+                }, "Load local recording")
+            : el("p", { class: "muted" }, "No local recording saved for this call.")
         ),
         el(
           "div",
@@ -746,7 +770,8 @@ function historyPage(s) {
               selectedCallId = null;
               inspectorJsonKind = null;
               render();
-              try { await invoke("desktop_delete_call_history", { id: call.id }); } catch (_) { }
+              try { await invoke("desktop_delete_call_history", { id: call.id, recordingId: call.recordingId || null }); } catch (_) { }
+              if (call.recordingId) delete loadedRecordingUrls[call.recordingId];
             },
           }, "🗑 Delete call history")
         )
@@ -833,13 +858,14 @@ function assistantsPage(s) {
         "div",
         { class: "asst-grid" },
         list.map((a) => {
+          const isActive = a.id === activeAssistantId;
           const tools = ["send_dtmf", "report_to_admin", "request_info"]
             .concat(a.hangupCall ? ["hangup_call"] : [])
             .concat(a.handoffToUser ? ["handoff_to_user"] : []);
           return el(
             "div",
             {
-              class: "asst-card",
+              class: "asst-card" + (isActive ? " selected" : ""),
               onclick: () => {
                 editingAssistant = JSON.parse(JSON.stringify(a));
                 editingAssistant.unsaved = false;
@@ -848,7 +874,27 @@ function assistantsPage(s) {
                 render();
               },
             },
-            el("div", { class: "asst-card-title" }, "✦ ", a.name),
+            el(
+              "div",
+              { class: "insp-head" },
+              el("div", { class: "asst-card-title" }, "✦ ", a.name),
+              isActive
+                ? el("span", { class: "pill-tag ok" }, "Active")
+                : el("button", {
+                    class: "primary",
+                    onclick: async (e) => {
+                      e.stopPropagation();
+                      activeAssistantId = a.id;
+                      try {
+                        await invoke("desktop_set_active_assistant", { assistant: a });
+                        toast(`Selected assistant "${a.name}".`);
+                      } catch (err) {
+                        toast(String(err));
+                      }
+                      render();
+                    },
+                  }, "Select")
+            ),
             el("div", { class: "asst-card-sub" }, `${a.provider} · ${a.model} · voice`),
             el("div", { class: "tools-wrap" }, tools.map((t) => el("span", { class: "tool-tag" }, t))),
             el("div", { class: "asst-card-desc" }, a.objective || a.systemPrompt)
@@ -1096,8 +1142,16 @@ function assistantsPage(s) {
           el("span", { class: "field-label" }, "Provider"),
           el("select", {
             value: a.provider,
-            onchange: (e) => { a.provider = e.target.value; a.unsaved = true; render(); },
-          }, ["openai (platform)", "Gemini"].map((p) => el("option", { value: p }, p)))
+            onchange: (e) => {
+              a.provider = e.target.value;
+              const nextModels = modelsForProvider(a.provider);
+              if (nextModels.length && !nextModels.includes(a.model)) {
+                a.model = nextModels[0];
+              }
+              a.unsaved = true;
+              render();
+            },
+          }, Array.from(new Set(["Gemini", "openai (platform)", ...aiProviders.map((p) => p.name)])).map((p) => el("option", { value: p }, p)))
         ),
         el("div", { class: "tools-wrap" },
           ["tool calling", "reply language", "first-speaker control", "barge-in on our leg"].map((tag) =>
@@ -1110,10 +1164,20 @@ function assistantsPage(s) {
         }, "Manage providers →"),
         el("div", { class: "field-group" },
           el("span", { class: "field-label" }, "Model"),
-          el("select", {
-            value: a.model,
-            onchange: (e) => { a.model = e.target.value; a.unsaved = true; },
-          }, ["gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025", "gpt-realtime"].map((m) => el("option", { value: m }, m)))
+          (() => {
+            const models = modelsForProvider(a.provider);
+            if (models.length && !models.includes(a.model)) {
+              a.model = models[0];
+            }
+            return el("select", {
+              value: a.model,
+              onchange: (e) => {
+                a.model = e.target.value;
+                a.unsaved = true;
+                render();
+              },
+            }, models.map((m) => el("option", { value: m }, m)));
+          })()
         ),
         el("div", { class: "field-group" },
           el("span", { class: "field-label" }, "Voice"),
@@ -1121,8 +1185,8 @@ function assistantsPage(s) {
             el("select", {
               style: "flex:1",
               value: a.voice,
-              onchange: (e) => { a.voice = e.target.value; a.unsaved = true; },
-            }, ["Aoede", "Puck", "Charon", "Kore", "Fenrir"].map((v) => el("option", { value: v }, v))),
+              onchange: (e) => { a.voice = e.target.value; a.unsaved = true; render(); },
+            }, voicesForProvider(a.provider).map((v) => el("option", { value: v }, v))),
             el("button", {
               title: "Test Gemini Live",
               onclick: async () => {
@@ -1137,16 +1201,45 @@ function assistantsPage(s) {
   );
 }
 
+function modelsForProvider(providerName) {
+  const saved = aiProviders.find((p) => p.name === providerName);
+  const kind = (saved ? saved.kind : providerName || "").toLowerCase();
+  if (kind.includes("openai") || kind.includes("chatgpt") || kind.includes("gpt")) {
+    const base = ["gpt-realtime", "gpt-4o-realtime-preview", "gpt-4o-mini-realtime-preview"];
+    return saved && saved.model ? Array.from(new Set([saved.model, ...base])) : base;
+  }
+  if (kind.includes("gemini") || kind.includes("google")) {
+    const base = ["gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025", "gemini-2.5-flash"];
+    return saved && saved.model ? Array.from(new Set([saved.model, ...base])) : base;
+  }
+  if (saved && saved.model) return [saved.model];
+  return ["custom-model"];
+}
+
+function voicesForProvider(providerName) {
+  const saved = aiProviders.find((p) => p.name === providerName);
+  const kind = (saved ? saved.kind : providerName || "").toLowerCase();
+  if (kind.includes("openai") || kind.includes("chatgpt") || kind.includes("gpt")) {
+    return ["marin", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"];
+  }
+  return ["Aoede", "Puck", "Charon", "Kore", "Fenrir"];
+}
+
 function providersPage(s) {
+  const defaultsForKind = (kind) => {
+    if (kind === "Gemini") return { url: "https://generativelanguage.googleapis.com", model: "gemini-3.1-flash-live-preview" };
+    if (kind === "OpenAI") return { url: "https://api.openai.com/v1", model: "gpt-realtime" };
+    return { url: "", model: "" };
+  };
   return el(
     "div",
     { class: "page" },
-    el("div", { class: "page-head" }, el("h1", {}, "AI providers"), el("p", {}, "Configure Gemini Live API credentials.")),
+    el("div", { class: "page-head" }, el("h1", {}, "AI providers"), el("p", {}, "Add Gemini, OpenAI, or any custom AI API provider.")),
     ...banners(s),
     el(
       "section",
       { class: "card" },
-      el("h2", {}, "Google Gemini Live"),
+      el("h2", {}, "Google Gemini Live (Built-in)"),
       el("div", { class: "status-row" },
         el("span", { class: "pill " + (geminiKeyConfigured ? "on" : "") }, geminiKeyConfigured ? "API key configured" : "API key not configured")
       ),
@@ -1174,6 +1267,128 @@ function providersPage(s) {
             }
           },
         }, "Save API key")
+      )
+    ),
+    aiProviders.length
+      ? el(
+          "section",
+          { class: "card" },
+          el("h2", {}, "Saved providers"),
+          el(
+            "div",
+            { class: "fields" },
+            aiProviders.map((p) =>
+              el(
+                "div",
+                { class: "history-row", style: "cursor:default" },
+                el("span", { class: "pill on" }, p.kind),
+                el("div", { class: "main" },
+                  el("div", { class: "title" }, p.name),
+                  el("div", { class: "sub" }, `${p.model || "default model"}${p.baseUrl ? " · " + p.baseUrl : ""}`)
+                ),
+                el("span", { class: "pill-tag ok" }, p.hasKey ? "Key saved" : "No key"),
+                el("button", {
+                  class: "link danger",
+                  onclick: async () => {
+                    try {
+                      aiProviders = await invoke("desktop_delete_provider", { id: p.id });
+                      toast(`Removed provider "${p.name}".`);
+                      render();
+                    } catch (err) {
+                      toast(String(err));
+                    }
+                  },
+                }, "Delete")
+              )
+            )
+          )
+        )
+      : null,
+    el(
+      "section",
+      { class: "card" },
+      el("h2", {}, "Add provider"),
+      el(
+        "div",
+        { class: "two-col" },
+        el("div", { class: "field-group" },
+          el("span", { class: "field-label" }, "Provider type"),
+          el("select", {
+            value: newProvKind,
+            onchange: (e) => {
+              newProvKind = e.target.value;
+              const d = defaultsForKind(newProvKind);
+              newProvBaseUrl = d.url;
+              newProvModel = d.model;
+              render();
+            },
+          }, ["Gemini", "OpenAI", "Other"].map((k) => el("option", { value: k }, k)))
+        ),
+        el("div", { class: "field-group" },
+          el("span", { class: "field-label" }, "Name"),
+          el("input", {
+            type: "text",
+            placeholder: "e.g. OpenAI Realtime",
+            value: newProvName,
+            oninput: (e) => (newProvName = e.target.value),
+          })
+        ),
+        el("div", { class: "field-group" },
+          el("span", { class: "field-label" }, "API Base URL"),
+          el("input", {
+            type: "text",
+            placeholder: "https://api.example.com/v1",
+            value: newProvBaseUrl,
+            oninput: (e) => (newProvBaseUrl = e.target.value),
+          })
+        ),
+        el("div", { class: "field-group" },
+          el("span", { class: "field-label" }, "Default model"),
+          el("input", {
+            type: "text",
+            placeholder: "e.g. gpt-realtime",
+            value: newProvModel,
+            oninput: (e) => (newProvModel = e.target.value),
+          })
+        )
+      ),
+      el("div", { class: "field-group" },
+        el("span", { class: "field-label" }, "API Key"),
+        el("input", {
+          type: "password",
+          placeholder: "Paste API key",
+          value: newProvApiKey,
+          oninput: (e) => (newProvApiKey = e.target.value),
+        })
+      ),
+      el(
+        "div",
+        { class: "actions" },
+        el("button", {
+          class: "primary",
+          onclick: async () => {
+            try {
+              const name = newProvName.trim() || newProvKind;
+              aiProviders = await invoke("desktop_save_provider", {
+                provider: {
+                  id: null,
+                  kind: newProvKind,
+                  name,
+                  baseUrl: newProvBaseUrl,
+                  model: newProvModel,
+                  apiKey: newProvApiKey,
+                },
+              });
+              if (newProvKind === "Gemini") geminiKeyConfigured = true;
+              newProvName = "";
+              newProvApiKey = "";
+              toast(`Added provider "${name}".`);
+              render();
+            } catch (err) {
+              toast(String(err));
+            }
+          },
+        }, "+ Add provider")
       )
     )
   );
@@ -1265,6 +1480,16 @@ function render() {
 }
 
 async function start() {
+  await tauri.event.listen("gemini-recording", (e) => {
+    const p = e.payload || {};
+    if (!p.recordingId) return;
+    lastRecordingId = p.recordingId;
+    if (callHistory[0] && !callHistory[0].recordingId && prevCallPhase === "idle") {
+      callHistory[0].recordingId = p.recordingId;
+      invoke("desktop_save_call_history", { call: callHistory[0] }).catch(() => { });
+      render();
+    }
+  });
   await tauri.event.listen("gemini-status", (e) => {
     const p = e.payload || {};
     const prevActive = geminiActive;
@@ -1334,9 +1559,11 @@ async function start() {
         events: liveTranscript.length,
         endedBy: "Call ended",
         endReason: activeCallWasAnswered ? "Call ended normally" : "Unanswered",
+        recordingId: lastRecordingId,
         tools: ["hangup_call"],
         messages: liveTranscript.slice(),
       };
+      lastRecordingId = null;
       callHistory.unshift(entry);
       selectedCallId = id;
       activeCallStartMs = 0;
@@ -1348,6 +1575,7 @@ async function start() {
   snap = await invoke("desktop_snapshot");
   lastSnapJson = JSON.stringify(snap);
   try { geminiKeyConfigured = await invoke("desktop_has_gemini_api_key"); } catch (_) {}
+  try { aiProviders = await invoke("desktop_list_providers"); } catch (_) {}
   render();
   if (snap.signedIn || snap.testMode) {
     run("desktop_refresh_devices");
