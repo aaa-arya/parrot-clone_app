@@ -15,6 +15,7 @@ let loginPassword = "";
 let activeTab = "bluetooth";
 let selectedCallId = null;
 let inspectorJsonKind = null;
+let editingCallerDraft = "";
 let prevCallPhase = "idle";
 let activeCallStartMs = 0;
 let activeCallWasAnswered = false;
@@ -23,8 +24,13 @@ let loadedRecordingUrls = {};
 let geminiActive = false;
 let geminiStatusText = "Idle (connects automatically on incoming/dialing call)";
 let liveTranscript = [];
+let whatsappStatus = { desktopRunning: false, processName: null, phoneBtConnected: false };
+let whatsappCallActive = false;
+let whatsappAgentEnabled = false;
+let whatsappCallStartMs = 0;
 let geminiApiKey = "";
 let geminiKeyConfigured = false;
+let geminiKeyPreview = null;
 let aiProviders = [];
 let newProvKind = "OpenAI";
 let newProvName = "";
@@ -124,6 +130,8 @@ async function run(cmd, args) {
         geminiStatusText = "Idle (connects automatically on incoming/dialing call)";
         liveTranscript = [];
         activeCallStartMs = 0;
+        whatsappCallActive = false;
+        whatsappAgentEnabled = false;
         prevCallPhase = "idle";
       }
     } else if (typeof result === "string" && result) {
@@ -150,6 +158,7 @@ const NAV_GROUPS = [
     label: "This computer",
     items: [
       { id: "bluetooth", title: "Bluetooth setup" },
+      { id: "whatsapp", title: "WhatsApp calls" },
       { id: "device", title: "Device profile" },
       { id: "monitor", title: "Live monitor" },
       { id: "mcp", title: "MCP" },
@@ -221,6 +230,12 @@ function sidebar(s) {
               class: "nav-item" + (activeTab === item.id ? " active" : ""),
               onclick: () => {
                 activeTab = item.id;
+                if (item.id === "whatsapp") {
+                  invoke("desktop_whatsapp_status").then((st) => {
+                    whatsappStatus = st;
+                    render();
+                  }).catch(() => {});
+                }
                 render();
               },
             },
@@ -569,6 +584,184 @@ function bluetoothPage(s) {
   );
 }
 
+function whatsappPage(s) {
+  const activeAsst = assistants.find((a) => a.id === activeAssistantId) || assistants[0];
+  const ready = whatsappStatus.desktopRunning || whatsappStatus.phoneBtConnected;
+
+  const startWaCall = async () => {
+    try {
+      if (activeAsst) {
+        await invoke("desktop_set_active_assistant", { assistant: activeAsst });
+      }
+      liveTranscript = [];
+      whatsappCallStartMs = Date.now();
+      whatsappCallActive = true;
+      whatsappAgentEnabled = true;
+      await invoke("desktop_start_gemini_call");
+      toast("Gemini Live started for WhatsApp call.");
+      render();
+    } catch (err) {
+      whatsappCallActive = false;
+      whatsappAgentEnabled = false;
+      toast(String(err));
+      render();
+    }
+  };
+
+  const stopWaCall = async () => {
+    try {
+      await invoke("desktop_stop_gemini_call");
+    } catch (_) {}
+    if (whatsappCallStartMs > 0) {
+      const secs = Math.max(1, Math.round((Date.now() - whatsappCallStartMs) / 1000));
+      const dur = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+      const id = "wa-" + whatsappCallStartMs;
+      const entry = {
+        id,
+        callType: "WhatsApp",
+        outcome: "Answered",
+        device: whatsappStatus.desktopRunning ? "WhatsApp Desktop" : "WhatsApp (Phone BT)",
+        assistant: activeAsst ? activeAsst.name : "Parrot Assistant",
+        model: activeAsst ? `${activeAsst.provider} · ${activeAsst.model} · WhatsApp` : "Gemini Live · WhatsApp",
+        caller: "WhatsApp Call",
+        started: new Date(whatsappCallStartMs).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
+        duration: dur,
+        credits: "0.00",
+        events: liveTranscript.length,
+        endedBy: "Stopped",
+        endReason: "WhatsApp call ended",
+        recordingId: lastRecordingId,
+        tools: ["hangup_call"],
+        messages: liveTranscript.slice(),
+      };
+      lastRecordingId = null;
+      callHistory.unshift(entry);
+      selectedCallId = id;
+      invoke("desktop_save_call_history", { call: entry }).catch(() => {});
+    }
+    whatsappCallActive = false;
+    whatsappAgentEnabled = false;
+    whatsappCallStartMs = 0;
+    render();
+  };
+
+  return el(
+    "div",
+    { class: "page" },
+    el("div", { class: "page-head" }, el("h1", {}, "WhatsApp calls"), el("p", {}, "Use your Gemini Live AI assistant on WhatsApp calls via Desktop or Phone Bluetooth.")),
+    ...banners(s),
+    el(
+      "section",
+      { class: "hero-card" },
+      el("div", { class: "hero-icon " + (ready ? "ready" : "warn") }, ready ? "✓" : "⚠"),
+      el(
+        "div",
+        { class: "hero-body" },
+        el("h2", { class: "hero-title " + (ready ? "ready" : "warn") },
+          whatsappCallActive || geminiActive
+            ? "AI active on WhatsApp call"
+            : ready
+              ? "Ready for WhatsApp calls"
+              : "Connect WhatsApp or Phone"
+        ),
+        el("p", { class: "muted" }, "Answer the WhatsApp call on your PC or phone, then start Gemini Live below. Transcript and local WAV recording save to Call history automatically."),
+        el(
+          "div",
+          { class: "hero-meta" },
+          el("span", { class: "meta-dot " + (whatsappStatus.desktopRunning ? "on" : "") },
+            whatsappStatus.desktopRunning ? `WhatsApp Desktop (${whatsappStatus.processName})` : "WhatsApp Desktop Not running"
+          ),
+          el("span", { class: "meta-dot " + (whatsappStatus.phoneBtConnected ? "on" : "") },
+            whatsappStatus.phoneBtConnected ? "Phone BT Connected" : "Phone BT Not connected"
+          ),
+          el("span", { class: "meta-dot " + (geminiActive ? "on" : "") },
+            geminiActive ? "Gemini Live Active" : "Gemini Live Idle"
+          )
+        )
+      )
+    ),
+    el(
+      "section",
+      { class: "card" },
+      el("h2", {}, "1. Launch & detect WhatsApp Desktop"),
+      el("p", { class: "muted" }, "For WhatsApp Desktop calls: set WhatsApp's Microphone to CABLE Output (VB-Cable) and keep Speaker on your default output so loopback captures the caller."),
+      el(
+        "div",
+        { class: "actions" },
+        btn("Open WhatsApp ↗", "desktop_open_whatsapp"),
+        el("button", {
+          onclick: async () => {
+            try {
+              whatsappStatus = await invoke("desktop_whatsapp_status");
+              render();
+            } catch (err) {
+              toast(String(err));
+            }
+          },
+        }, "Refresh status"),
+        btn("Audio settings ↗", "desktop_open_settings", { page: "sound" })
+      )
+    ),
+    el(
+      "section",
+      { class: "card" },
+      el("h2", {}, "2. Run Gemini AI on WhatsApp call"),
+      el(
+        "label",
+        { class: "switch" },
+        el("span", { class: "text" },
+          "WhatsApp AI Agent",
+          el("small", {}, whatsappAgentEnabled || whatsappCallActive ? "ON — Gemini AI is active for WhatsApp calls." : "OFF — Gemini AI is inactive.")
+        ),
+        el("input", {
+          type: "checkbox",
+          checked: whatsappAgentEnabled || whatsappCallActive,
+          onchange: (e) => {
+            if (e.target.checked) {
+              startWaCall();
+            } else {
+              stopWaCall();
+            }
+          },
+        })
+      ),
+      el("p", { class: "muted" }, "For WhatsApp on your phone: answer the call on your phone, route call audio to This PC (Bluetooth), and toggle ON."),
+      el(
+        "select",
+        {
+          value: activeAssistantId,
+          onchange: async (e) => {
+            activeAssistantId = e.target.value;
+            const found = assistants.find((a) => a.id === activeAssistantId);
+            if (found) {
+              try { await invoke("desktop_set_active_assistant", { assistant: found }); } catch (err) { toast(String(err)); }
+            }
+            render();
+          },
+        },
+        assistants.map((a) => el("option", { value: a.id }, `${a.name} (${a.model})`))
+      ),
+      el("div", { class: "status-row" },
+        el("span", { id: "gemini-pill", class: "pill " + (geminiActive ? "on" : "") },
+          geminiActive ? "Gemini Live Connected" : "Gemini Live Idle"
+        ),
+        el("span", { id: "gemini-status-text", class: "muted" }, geminiStatusText)
+      ),
+      el(
+        "div",
+        { class: "actions" },
+        el("button", { class: "primary", disabled: geminiActive || !activeAsst, onclick: startWaCall }, "Start Gemini AI on WhatsApp call"),
+        el("button", { disabled: !geminiActive, onclick: stopWaCall }, "Stop & save to history")
+      ),
+      el("div", {
+        id: "gemini-live-transcript",
+        class: "json-box",
+        hidden: liveTranscript.length === 0,
+      }, liveTranscript.slice(-8).map((m) => `${m.role}: ${m.text}`).join("\n"))
+    )
+  );
+}
+
 function monitorPage(s) {
   return el(
     "div",
@@ -632,6 +825,14 @@ function accountPage(s) {
   );
 }
 
+function isWhatsAppCall(c) {
+  if (!c) return false;
+  if (c.callType === "WhatsApp") return true;
+  if (c.callType === "Normal call") return false;
+  const hay = `${c.id || ""} ${c.device || ""} ${c.model || ""} ${c.caller || ""}`.toLowerCase();
+  return hay.startsWith("wa-") || hay.includes("whatsapp");
+}
+
 function historyPage(s) {
   const call = callHistory.find((c) => c.id === selectedCallId);
   if (!call) {
@@ -647,28 +848,34 @@ function historyPage(s) {
           ? el(
             "div",
             { class: "fields" },
-            callHistory.map((c) =>
-              el(
+            callHistory.map((c) => {
+              const isWa = isWhatsAppCall(c);
+              return el(
                 "div",
                 {
                   class: "history-row",
                   onclick: () => {
                     selectedCallId = c.id;
+                    editingCallerDraft = c.caller || "";
                     inspectorJsonKind = null;
                     render();
                   },
                 },
                 el("span", { class: "pill " + (c.outcome === "Answered" ? "on" : "") }, c.outcome),
+                el("span", { class: "pill-tag" + (isWa ? " ok" : "") }, isWa ? "WhatsApp" : "Normal call"),
                 el("div", { class: "main" }, el("div", { class: "title" }, c.caller), el("div", { class: "sub" }, `${c.started} · ${c.assistant}`)),
                 el("span", { class: "muted" }, c.duration),
                 el("span", { class: "muted" }, "›")
-              )
-            )
+              );
+            })
           )
           : el("p", { class: "muted" }, "No calls recorded yet. Incoming or answered calls will appear here.")
       )
     );
   }
+  const isWa = isWhatsAppCall(call);
+  const callTypeLabel = isWa ? "WhatsApp" : "Normal call";
+  if (!editingCallerDraft && call.caller) editingCallerDraft = call.caller;
 
   const transcriptList = el(
     "div",
@@ -698,7 +905,7 @@ function historyPage(s) {
       "div",
       { class: "replay-meta" },
       el("button", { class: "link", onclick: () => { selectedCallId = null; inspectorJsonKind = null; render(); } }, "← History"),
-      el("div", { class: "replay-title" }, "Call replay", el("span", { class: "pill on" }, call.outcome.toUpperCase())),
+      el("div", { class: "replay-title" }, "Call replay", el("span", { class: "pill on" }, call.outcome.toUpperCase()), el("span", { class: "pill-tag" + (isWa ? " ok" : "") }, callTypeLabel)),
       el("div", { class: "meta-col" }, el("span", { class: "ml" }, "Device"), el("span", { class: "mv" }, call.device)),
       el("div", { class: "meta-col" }, el("span", { class: "ml" }, "Assistant"), el("span", { class: "mv" }, call.assistant), el("span", { class: "ms" }, call.model)),
       el("div", { class: "meta-col" }, el("span", { class: "ml" }, "Caller"), el("span", { class: "mv" }, call.caller)),
@@ -741,8 +948,35 @@ function historyPage(s) {
           "div",
           { class: "insp-sec" },
           el("div", { class: "insp-head" }, el("span", { class: "insp-label" }, "This call"), el("button", { onclick: () => { inspectorJsonKind = inspectorJsonKind === "record" ? null : "record"; render(); } }, "Full report")),
+          el("div", { class: "kv-row" }, el("span", { class: "k" }, "Type"), el("span", { class: "v" }, el("span", { class: "pill-tag" + (isWa ? " ok" : "") }, callTypeLabel))),
           el("div", { class: "kv-row" }, el("span", { class: "k" }, "Outcome"), el("span", { class: "v" }, el("span", { class: "pill on" }, call.outcome))),
-          el("div", { class: "kv-row" }, el("span", { class: "k" }, "Caller"), el("span", { class: "v" }, call.caller)),
+          el("div", { class: "field-group", style: "margin-top:4px" },
+            el("span", { class: "k", style: "font-size:12px;color:var(--muted)" }, "Caller name / number"),
+            el("div", { class: "actions" },
+              el("input", {
+                type: "text",
+                style: "flex:1",
+                placeholder: "Enter name or number",
+                value: editingCallerDraft,
+                oninput: (e) => (editingCallerDraft = e.target.value),
+              }),
+              el("button", {
+                onclick: async () => {
+                  const next = editingCallerDraft.trim();
+                  if (!next) return;
+                  call.caller = next;
+                  call.callType = callTypeLabel;
+                  render();
+                  try {
+                    await invoke("desktop_save_call_history", { call });
+                    toast(`Saved caller "${next}".`);
+                  } catch (err) {
+                    toast(`Updated locally (Firestore: ${err})`);
+                  }
+                },
+              }, "Save")
+            )
+          ),
           el("div", { class: "kv-row" }, el("span", { class: "k" }, "Events"), el("span", { class: "v" }, String(call.events))),
           el("div", { class: "kv-row" }, el("span", { class: "k" }, "Ended by"), el("span", { class: "v" }, call.endedBy)),
           el("div", { class: "kv-row" }, el("span", { class: "k" }, "End reason"), el("span", { class: "v" }, call.endReason))
@@ -1241,7 +1475,8 @@ function providersPage(s) {
       { class: "card" },
       el("h2", {}, "Google Gemini Live (Built-in)"),
       el("div", { class: "status-row" },
-        el("span", { class: "pill " + (geminiKeyConfigured ? "on" : "") }, geminiKeyConfigured ? "API key configured" : "API key not configured")
+        el("span", { class: "pill " + (geminiKeyConfigured ? "on" : "") }, geminiKeyConfigured ? "API key configured" : "API key not configured"),
+        geminiKeyPreview ? el("span", { class: "tool-tag" }, geminiKeyPreview) : null
       ),
       el("p", { class: "muted" }, "Used for real-time voice conversations. Saving stores the key in Windows Credential Manager (never shown back in plain text)."),
       el("input", {
@@ -1259,6 +1494,7 @@ function providersPage(s) {
             try {
               await invoke("desktop_set_gemini_api_key", { apiKey: geminiApiKey });
               geminiKeyConfigured = true;
+              try { geminiKeyPreview = await invoke("desktop_get_gemini_api_key_preview"); } catch (_) {}
               geminiApiKey = "";
               toast("Gemini API key saved.");
               render();
@@ -1379,7 +1615,10 @@ function providersPage(s) {
                   apiKey: newProvApiKey,
                 },
               });
-              if (newProvKind === "Gemini") geminiKeyConfigured = true;
+              if (newProvKind === "Gemini") {
+                geminiKeyConfigured = true;
+                try { geminiKeyPreview = await invoke("desktop_get_gemini_api_key_preview"); } catch (_) {}
+              }
               newProvName = "";
               newProvApiKey = "";
               toast(`Added provider "${name}".`);
@@ -1409,6 +1648,7 @@ function activePage(s) {
   }
   switch (activeTab) {
     case "bluetooth": return bluetoothPage(s);
+    case "whatsapp": return whatsappPage(s);
     case "monitor": return monitorPage(s);
     case "history": return historyPage(s);
     case "assistants": return assistantsPage(s);
@@ -1548,6 +1788,7 @@ async function start() {
       const id = "call-" + activeCallStartMs;
       const entry = {
         id,
+        callType: "Normal call",
         outcome: activeCallWasAnswered ? "Answered" : "Missed",
         device: "Parrot App Windows",
         assistant: activeAsst ? activeAsst.name : "Parrot Assistant",
@@ -1575,7 +1816,9 @@ async function start() {
   snap = await invoke("desktop_snapshot");
   lastSnapJson = JSON.stringify(snap);
   try { geminiKeyConfigured = await invoke("desktop_has_gemini_api_key"); } catch (_) {}
+  try { geminiKeyPreview = await invoke("desktop_get_gemini_api_key_preview"); } catch (_) {}
   try { aiProviders = await invoke("desktop_list_providers"); } catch (_) {}
+  try { whatsappStatus = await invoke("desktop_whatsapp_status"); } catch (_) {}
   render();
   if (snap.signedIn || snap.testMode) {
     run("desktop_refresh_devices");

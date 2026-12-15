@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-get-gemini-api-key-preview"
+description = "Enables the desktop_get_gemini_api_key_preview command without any pre-configured scope."
+commands.allow = ["desktop_get_gemini_api_key_preview"]
+
+[[permission]]
+identifier = "deny-desktop-get-gemini-api-key-preview"
+description = "Denies the desktop_get_gemini_api_key_preview command without any pre-configured scope."
+commands.deny = ["desktop_get_gemini_api_key_preview"]

@@ -20,6 +20,7 @@
     "allow-desktop-enter-test-mode",
     "allow-desktop-firebase-login",
     "allow-desktop-forget-phone",
+    "allow-desktop-get-gemini-api-key-preview",
     "allow-desktop-get-recording-data",
     "allow-desktop-has-gemini-api-key",
     "allow-desktop-install-update",
@@ -33,6 +34,7 @@
     "allow-desktop-monitor-url",
     "allow-desktop-open-external",
     "allow-desktop-open-settings",
+    "allow-desktop-open-whatsapp",
     "allow-desktop-phones",
     "allow-desktop-prepare-device",
     "allow-desktop-refresh-devices",
@@ -49,6 +51,7 @@
     "allow-desktop-start-pairing",
     "allow-desktop-stop-accessory-calls",
     "allow-desktop-stop-gemini-call",
+    "allow-desktop-whatsapp-status",
     "allow-desktop-window"
   ]
 }

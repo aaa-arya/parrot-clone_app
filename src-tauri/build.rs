@@ -14,6 +14,7 @@ fn main() {
         "desktop_enter_test_mode",
         "desktop_firebase_login",
         "desktop_forget_phone",
+        "desktop_get_gemini_api_key_preview",
         "desktop_get_recording_data",
         "desktop_has_gemini_api_key",
         "desktop_install_update",
@@ -27,6 +28,7 @@ fn main() {
         "desktop_monitor_url",
         "desktop_open_external",
         "desktop_open_settings",
+        "desktop_open_whatsapp",
         "desktop_phones",
         "desktop_prepare_device",
         "desktop_refresh_devices",
@@ -43,6 +45,7 @@ fn main() {
         "desktop_start_pairing",
         "desktop_stop_accessory_calls",
         "desktop_stop_gemini_call",
+        "desktop_whatsapp_status",
         "desktop_window",
     ];
     tauri_build::try_build(

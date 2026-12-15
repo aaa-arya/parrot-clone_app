@@ -417,6 +417,12 @@
           "markdownDescription": "Enables the desktop_forget_phone command without any pre-configured scope."
         },
         {
+          "description": "Enables the desktop_get_gemini_api_key_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-get-gemini-api-key-preview",
+          "markdownDescription": "Enables the desktop_get_gemini_api_key_preview command without any pre-configured scope."
+        },
+        {
           "description": "Enables the desktop_get_recording_data command without any pre-configured scope.",
           "type": "string",
           "const": "allow-desktop-get-recording-data",
@@ -499,6 +505,12 @@
           "type": "string",
           "const": "allow-desktop-open-settings",
           "markdownDescription": "Enables the desktop_open_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the desktop_open_whatsapp command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-open-whatsapp",
+          "markdownDescription": "Enables the desktop_open_whatsapp command without any pre-configured scope."
         },
         {
           "description": "Enables the desktop_phones command without any pre-configured scope.",
@@ -621,6 +633,12 @@
           "markdownDescription": "Enables the desktop_stop_song_stream command without any pre-configured scope."
         },
         {
+          "description": "Enables the desktop_whatsapp_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-desktop-whatsapp-status",
+          "markdownDescription": "Enables the desktop_whatsapp_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the desktop_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-desktop-window",
@@ -697,6 +715,12 @@
           "type": "string",
           "const": "deny-desktop-forget-phone",
           "markdownDescription": "Denies the desktop_forget_phone command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_get_gemini_api_key_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-get-gemini-api-key-preview",
+          "markdownDescription": "Denies the desktop_get_gemini_api_key_preview command without any pre-configured scope."
         },
         {
           "description": "Denies the desktop_get_recording_data command without any pre-configured scope.",
@@ -781,6 +805,12 @@
           "type": "string",
           "const": "deny-desktop-open-settings",
           "markdownDescription": "Denies the desktop_open_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_open_whatsapp command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-open-whatsapp",
+          "markdownDescription": "Denies the desktop_open_whatsapp command without any pre-configured scope."
         },
         {
           "description": "Denies the desktop_phones command without any pre-configured scope.",
@@ -901,6 +931,12 @@
           "type": "string",
           "const": "deny-desktop-stop-song-stream",
           "markdownDescription": "Denies the desktop_stop_song_stream command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the desktop_whatsapp_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-desktop-whatsapp-status",
+          "markdownDescription": "Denies the desktop_whatsapp_status command without any pre-configured scope."
         },
         {
           "description": "Denies the desktop_window command without any pre-configured scope.",

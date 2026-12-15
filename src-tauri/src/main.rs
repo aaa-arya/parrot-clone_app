@@ -8,6 +8,7 @@ mod credentials;
 mod firestore;
 mod gemini_live;
 mod install;
+mod whatsapp;
 #[cfg(windows)]
 mod windows_phone;
 
@@ -449,6 +450,21 @@ fn desktop_has_gemini_api_key(state: State<'_, AppState>) -> bool {
 }
 
 #[tauri::command]
+fn desktop_get_gemini_api_key_preview(state: State<'_, AppState>) -> Option<String> {
+    let key = state.gemini_api_key.lock().ok()?.trim().to_string();
+    if key.is_empty() {
+        return None;
+    }
+    let chars: Vec<char> = key.chars().collect();
+    if chars.len() <= 8 {
+        return Some("••••••••".into());
+    }
+    let start: String = chars[..4].iter().collect();
+    let end: String = chars[chars.len() - 4..].iter().collect();
+    Some(format!("{start}••••••••{end}"))
+}
+
+#[tauri::command]
 fn desktop_set_gemini_api_key(state: State<'_, AppState>, api_key: String) -> Result<(), String> {
     let trimmed = api_key.trim().to_string();
     if trimmed.is_empty() {
@@ -600,6 +616,17 @@ async fn desktop_delete_call_history(
     }
     let tok = state.ctl.firebase_id_token();
     firestore::delete_doc("call_history", &id, tok.as_deref()).await
+}
+
+#[tauri::command]
+fn desktop_whatsapp_status(state: State<'_, AppState>) -> whatsapp::WhatsAppStatus {
+    let bt_connected = state.ctl.snapshot().selected_phone.is_some();
+    whatsapp::check_status(bt_connected)
+}
+
+#[tauri::command]
+fn desktop_open_whatsapp() -> Result<(), String> {
+    whatsapp::open_whatsapp()
 }
 
 /// Pairing happens in Windows' own Bluetooth settings; the phone then shows up after a refresh.
@@ -878,6 +905,7 @@ fn main() {
             desktop_enter_test_mode,
             desktop_firebase_login,
             desktop_forget_phone,
+            desktop_get_gemini_api_key_preview,
             desktop_get_recording_data,
             desktop_has_gemini_api_key,
             desktop_install_update,
@@ -891,6 +919,7 @@ fn main() {
             desktop_monitor_url,
             desktop_open_external,
             desktop_open_settings,
+            desktop_open_whatsapp,
             desktop_phones,
             desktop_prepare_device,
             desktop_refresh_devices,
@@ -907,6 +936,7 @@ fn main() {
             desktop_start_pairing,
             desktop_stop_accessory_calls,
             desktop_stop_gemini_call,
+            desktop_whatsapp_status,
             desktop_window,
         ])
         .run(tauri::generate_context!())
